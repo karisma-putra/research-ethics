@@ -1,28 +1,116 @@
-# Pencatatan keikutsertaan
+# Modul Etika Riset
 
-Peserta dicatat ketika menyimpan identitas di halaman awal modul. Rekapan menyimpan nama, NIM, program studi, fakultas, universitas, jenis ujian, waktu pertama tercatat, dan waktu akses terakhir. NIM menjadi kunci agar kunjungan peserta yang sama memperbarui satu baris, bukan menambahkan duplikat. Jenis ujian yang disimpan adalah `kesmas` (Kesehatan Masyarakat) atau `pai` (Pendidikan Agama Islam).
+## Tentang aplikasi
 
-Berkas CSV lama yang belum memiliki kolom jenis ujian tetap dapat dibaca. Kolom tersebut akan ditambahkan otomatis saat data peserta berikutnya disimpan; rekaman lama dipertahankan dan ditampilkan sebagai **Belum tercatat** untuk jenis ujian.
+Modul Etika Riset adalah website pembelajaran mandiri yang membantu peserta
+memahami prinsip, dilema, dan praktik etika dalam kegiatan akademik dan
+penelitian. Peserta dapat mempelajari materi secara bertahap, membaca contoh
+kasus dan bahan refleksi, mengerjakan kuis, lalu mengikuti ujian akhir sesuai
+jalur pembelajaran yang dipilih.
 
-Data disimpan dalam `attendance.csv` di `/var/lib/etika-riset`, di luar direktori publik web. Untuk instalasi baru, siapkan izin direktori agar proses PHP Apache dapat menulis:
+Website ini menyediakan dua jalur:
+
+### Kesehatan Masyarakat
+
+- Basis data besar.
+- Analisis dan konsultasi statistik.
+- Survei dan studi tindak lanjut.
+- Intervensi berbasis komunitas.
+
+### Pendidikan Agama Islam
+
+- Dasar integritas akademik.
+- Kecurangan akademik dan upaya mitigasinya.
+
+Setiap jalur memiliki materi dan kuisnya sendiri. Peserta memilih jalur ketika
+menyimpan identitas di halaman utama; pilihan tersebut mengatur unit yang
+ditampilkan dan ujian akhir yang dapat dibuka.
+
+## Alur belajar peserta
+
+1. Peserta mengisi nama lengkap, NIM, program studi, fakultas, universitas,
+   dan jenis ujian pada halaman utama.
+2. Peserta mempelajari unit yang tersedia untuk jalur pilihannya. Materi dapat
+   memuat uraian, ilustrasi, contoh kasus, renungan, referensi, dan aktivitas
+   pembelajaran.
+3. Peserta mengerjakan kuis pada setiap unit. Ujian akhir baru terbuka setelah
+   seluruh kuis pada jalur tersebut diselesaikan dengan nilai 100%.
+4. Peserta mengikuti ujian akhir yang terdiri atas 20 soal dengan batas waktu
+   20 menit. Nilai minimal 80% diperlukan untuk mencetak sertifikat.
+
+Modul menampilkan progres kuis selama sesi belajar. Identitas dan progres sesi
+disimpan di penyimpanan sesi browser agar dapat digunakan ketika peserta
+berpindah halaman.
+
+## Halaman admin dan rekapan peserta
+
+Halaman admin di `/etika-riset/admin/` ditujukan untuk pengelola modul, bukan
+untuk peserta umum. Setelah autentikasi, pengelola dapat:
+
+- melihat rekapan peserta dan jenis ujian yang dipilih;
+- mengunduh rekapan dalam format CSV; dan
+- menghapus satu rekaman peserta setelah konfirmasi.
+
+Setiap NIM menjadi kunci rekaman: kunjungan dengan NIM yang sama memperbarui
+identitas, jenis ujian, dan waktu akses terakhir, bukan membuat baris duplikat.
+Data yang dicatat meliputi nama, NIM, program studi, fakultas, universitas,
+jenis ujian, waktu pertama tercatat, dan waktu akses terakhir.
+
+Penghapusan rekaman hanya tersedia setelah autentikasi admin dan menggunakan
+permintaan POST dengan token CSRF. Data peserta disimpan di luar direktori
+publik web, secara default di `/var/lib/etika-riset/attendance.csv`. Jangan
+menaruh CSV peserta, kata sandi, atau berkas konfigurasi rahasia di repositori
+Git.
+
+## Teknologi
+
+- HTML dan CSS untuk halaman serta tampilan responsif.
+- JavaScript untuk navigasi unit, progres belajar, kuis, ujian, dan pencatatan
+  identitas.
+- PHP untuk pencatatan dan pembacaan rekapan, autentikasi admin, dan ekspor
+  CSV.
+- CSV sebagai penyimpanan rekapan peserta; aplikasi tidak memerlukan server
+  basis data.
+
+## Menjalankan dan memasang
+
+Website membutuhkan server web yang dapat menjalankan PHP 8.0 atau lebih baru.
+GitHub Pages hanya menyajikan berkas statis dan tidak menjalankan PHP; untuk
+mengaktifkan pencatatan peserta dan halaman admin, deploy aplikasi pada server
+seperti Apache dengan PHP. Gunakan HTTPS untuk akses publik.
+
+Untuk menyiapkan direktori data pada instalasi Apache yang menjalankan PHP
+sebagai pengguna `apache`:
 
 ```sh
 sudo install -d -o apache -g apache -m 0700 /var/lib/etika-riset
 ```
 
+Endpoint `attendance.php` menerima identitas melalui permintaan JSON `POST`
+dari halaman modul. Endpoint memvalidasi asal permintaan, identitas, universitas,
+dan jenis ujian sebelum menyimpan data. Jenis ujian yang diterima adalah
+`kesmas` (Kesehatan Masyarakat) dan `pai` (Pendidikan Agama Islam).
+
 ## Mengaktifkan halaman admin
 
-Halaman `/etika-riset/admin/` meminta autentikasi HTTP Basic. Kata sandi tidak disimpan dalam kode aplikasi. Buat hash kata sandi kuat menggunakan `password_hash()` pada mesin tepercaya, lalu simpan berkas konfigurasi berikut di `/etc/etika-riset/admin.php`:
+Admin menggunakan autentikasi HTTP Basic. Kata sandi admin tidak disimpan dalam
+kode sumber. Buat hash kata sandi pada server:
+
+```sh
+php -r 'echo password_hash("GANTI_DENGAN_KATA_SANDI_KUAT", PASSWORD_DEFAULT), PHP_EOL;'
+```
+
+Simpan hash dan nama pengguna dalam `/etc/etika-riset/admin.php`:
 
 ```php
 <?php
 return [
     'username' => 'admin',
-    'password_hash' => 'GANTI_DENGAN_HASH_PASSWORD_DEFAULT',
+    'password_hash' => 'GANTI_DENGAN_HASH_HASIL_GENERASI',
 ];
 ```
 
-Batasi akses berkas tersebut ke root dan grup PHP Apache:
+Batasi akses berkas konfigurasi kepada root dan grup PHP Apache:
 
 ```sh
 sudo install -d -o root -g apache -m 0750 /etc/etika-riset
@@ -30,6 +118,13 @@ sudo chown root:apache /etc/etika-riset/admin.php
 sudo chmod 0640 /etc/etika-riset/admin.php
 ```
 
-Alternatifnya, sediakan hash melalui variabel lingkungan `ETIKA_RISET_ADMIN_PASSWORD_HASH` dan nama pengguna melalui `ETIKA_RISET_ADMIN_USERNAME`. Bila konfigurasi admin belum tersedia, halaman admin gagal tertutup dan tidak menampilkan data.
+Sebagai alternatif, atur variabel lingkungan `ETIKA_RISET_ADMIN_USERNAME` dan
+`ETIKA_RISET_ADMIN_PASSWORD_HASH` pada konfigurasi layanan PHP. Jika konfigurasi
+admin tidak tersedia, halaman admin gagal tertutup dan tidak menampilkan data.
 
-Setelah autentikasi, halaman admin menampilkan rekap dan menyediakan unduhan CSV melalui tombol **Unduh rekapan CSV**. Setiap baris juga memiliki tombol **Hapus** dengan konfirmasi; penghapusan memakai permintaan POST dan token CSRF, lalu memperbarui CSV secara atomik.
+## Kompatibilitas data lama
+
+CSV lama yang belum mempunyai kolom `jenis_ujian` tetap dapat dibaca. Rekaman
+lama dipertahankan dan ditampilkan sebagai **Belum tercatat** untuk jenis ujian.
+Saat rekaman berikutnya disimpan atau dihapus, CSV ditulis kembali dengan skema
+terbaru.
